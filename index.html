@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Devine l’inconnu</title>
+<meta name="claude:search" content="Devine l’inconnu est un jeu de mots et de bluff en français, à plusieurs sur un seul téléphone. Chacun découvre son mot secret, donne des indices puis vote pour éliminer l’intrus, avec un tableau des points. Jeu d’ambiance du même genre qu’Undercover.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e7eefc;--ink:#14234b;--card:#fff;--acc:#ffcf33;--on:#14234b;--bad:#c22f4e;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#101a38;--ink:#eef2ff;--card:#1c2950;--bad:#ff8099;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#101a38;--ink:#eef2ff;--card:#1c2950;--bad:#ff8099;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 'Bricolage Grotesque',system-ui,sans-serif}
+main{max-width:460px;margin:auto;padding:24px 18px}
+h1{font-size:2.6rem;line-height:1;margin:0 0 12px}h2{font-size:1.7rem;line-height:1.15}
+button,input{font:inherit;border-radius:12px;border:2px solid var(--ink);padding:12px;width:100%;margin:5px 0;background:var(--card);color:var(--ink)}
+button{cursor:pointer;font-weight:800}
+.go{background:var(--acc);color:var(--on);border-color:var(--acc)}
+.card{min-height:250px;display:grid;place-content:center;text-align:center;background:var(--card);border:3px solid var(--ink);border-radius:24px;padding:20px;margin:16px 0;box-shadow:8px 8px 0 var(--acc)}
+.word{font-size:2.4rem;font-weight:800;overflow-wrap:anywhere}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.row button{width:auto}
+label{display:flex;gap:10px;align-items:center;margin:10px 0}label input{width:22px;height:22px;margin:0}
+table{width:100%;border-collapse:collapse}td{padding:8px 0;border-bottom:1px solid var(--ink)}td+td{text-align:right;font-weight:800}
+.err{color:var(--bad)}
+.splash{text-align:center}.splash svg{width:210px;max-width:70%}
+.play{width:130px;height:130px;border-radius:50%;font-size:3rem;margin:24px auto;display:block;animation:bouge 1.4s ease-in-out infinite}
+@keyframes bouge{0%,100%{transform:scale(1) rotate(0)}25%{transform:scale(1.12) rotate(-8deg)}50%{transform:scale(1) rotate(0)}75%{transform:scale(1.12) rotate(8deg)}}
+@media(prefers-reduced-motion:reduce){.play{animation:none}}
+small{display:block;font-weight:400}.point{font-size:1.5rem;font-weight:800;text-align:center;margin:8px 0}
+.pic{font-size:6rem;line-height:1.2}.card svg{width:140px;margin:0 auto 8px}.time{font-size:4rem;font-weight:800;text-align:center}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+const PAIRS="Chat,Chien|Pizza,Quiche|Plage,Piscine|Café,Thé|Vélo,Trottinette|Pomme,Poire|Soleil,Lune|Cinéma,Théâtre|Guitare,Violon|Avion,Hélicoptère|Lion,Tigre|Neige,Pluie|Stylo,Crayon|Canapé,Fauteuil|Boulangerie,Pâtisserie|Football,Rugby|Mer,Lac|Montagne,Colline|Médecin,Infirmier|École,Université|Train,Métro|Glace,Yaourt|Chocolat,Caramel|Fourchette,Cuillère|Livre,Magazine|Montre,Réveil|Lunettes,Jumelles|Papillon,Coccinelle|Requin,Dauphin|Château,Palais|Pirate,Corsaire|Sorcière,Fée|Vampire,Fantôme|Mariage,Anniversaire|Hôtel,Camping|Douche,Bain|Banane,Ananas|Frites,Chips|Crêpe,Gaufre|Citron,Orange|Parapluie,Parasol|Clé,Cadenas|Radio,Télévision|Jardin,Parc|Lapin,Hamster|Poule,Canard|Bougie,Lampe|Sac à dos,Valise|Skate,Surf|Magicien,Clown|Miel,Confiture".split("|").map(p=>p.split(","));
+const KEY="lintrus-v1",app=document.getElementById("app");
+let S={names:[],scores:{},used:[]},G,blank=true,two=false;
+try{Object.assign(S,JSON.parse(localStorage.getItem(KEY))||{})}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const rnd=n=>Math.floor(Math.random()*n);
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+const role={c:"Civil",i:"Intrus",b:"Mister White"};
+const E="🐱 🐶 🍕 🥧 🏖️ 🏊 ☕ 🍵 🚲 🛴 🍎 🍐 ☀️ 🌙 🎬 🎭 🎸 🎻 ✈️ 🚁 🦁 🐯 ❄️ 🌧️ 🖊️ ✏️ 🛋️ 💺 🥖 🧁 ⚽ 🏉 🌊 🛶 🏔️ 🌄 🧑‍⚕️ 💉 🏫 🎓 🚆 🚇 🍦 🥣 🍫 🍮 🍴 🥄 📖 📰 ⌚ ⏰ 👓 🔭 🦋 🐞 🦈 🐬 🏰 🏛️ 🏴‍☠️ ⚓ 🧙‍♀️ 🧚 🧛 👻 💍 🎂 🏨 🏕️ 🚿 🛁 🍌 🍍 🍟 🥔 🥞 🧇 🍋 🍊 ☂️ ⛱️ 🔑 🔒 📻 📺 🌷 🌳 🐰 🐹 🐔 🦆 🕯️ 💡 🎒 🧳 🛹 🏄 🎩 🤡 🍯 🫙".split(" ");
+const pic=w=>`<div class="pic" aria-hidden="true">${E[PAIRS.flat().indexOf(w)]}</div>`;
+const UNKNOWN='<svg viewBox="0 0 100 100" role="img" aria-label="Un inconnu" fill="currentColor"><path d="M10 100c2-28 18-36 40-36s38 8 40 36z"/><circle cx="50" cy="40" r="19"/><path d="M20 27h60v6H20zM32 28l4-19q14-6 28 0l4 19z"/><text x="50" y="93" text-anchor="middle" font-size="28" font-weight="800" fill="#ffcf33">?</text></svg>';
+let T;
+function view(html,acts={}){clearInterval(T);app.innerHTML=html;scrollTo(0,0);app.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>acts[b.dataset.a](b.dataset.i))}
+const board=()=>{const pts=n=>S.scores[n]||0,l=[...S.names].sort((a,b)=>pts(b)-pts(a)),v=[...new Set(l.map(pts))];
+ const vanne=n=>{if(v.length<2)return "";const r=v.indexOf(pts(n));return r===0?"🥇 T’es le meilleur":r===v.length-1?"📉 Les hommes mentent, mais pas les chiffres":r===1?"🥈 Rattrape-toi, gros":"😴 On t’a presque pas vu"};
+ return "<table>"+l.map(n=>`<tr><td>${esc(n)}<small>${vanne(n)}</small></td><td>${pts(n)} pts</td></tr>`).join("")+"</table>"};
+function splash(){view(`<div class="splash"><h1>Devine l’inconnu</h1>${UNKNOWN}<button class="go play" data-a="play" aria-label="Jouer">▶</button></div>`,{play:()=>home()})}
+
+function home(msg=""){
+ const n=S.names.length;
+ view(`<h1>Devine l’inconnu</h1><p>Un mot secret chacun, sauf que l’un d’entre vous n’a pas le même. Trouvez-le. De 3 à 12 joueurs, un seul téléphone.</p>
+ <div class="point">Mets ton prénom 👇</div>
+ <div class="row"><input id="name" maxlength="16" placeholder="Prénom" aria-label="Prénom"><button data-a="add">Ajouter</button></div><p class="err">${msg}</p>
+ ${S.names.map((x,i)=>`<div class="row"><span>${esc(x)}</span><button data-a="del" data-i="${i}" aria-label="Retirer ${esc(x)}">✕</button></div>`).join("")}
+ <label><input type="checkbox" id="blank" ${blank?"checked":""}>Jouer avec Mister White (sans mot, dès 4 joueurs)</label>
+ <label><input type="checkbox" id="two" ${two?"checked":""}>Deux intrus (dès 6 joueurs)</label>
+ <button class="go" data-a="start">Lancer la partie (${n} joueur${n>1?"s":""})</button>
+ <h2>Points</h2>${n?board()+'<button data-a="reset">Remettre les scores à zéro</button>':"<p>Ajoutez des joueurs pour commencer.</p>"}
+ <p>Victoire des civils : 2 points par civil. Victoire des infiltrés : 10 points par intrus encore en jeu, 6 pour Mister White.</p>`,
+ {add,del:i=>{keep();S.names.splice(i,1);save();home()},start:()=>{keep();start()},
+ reset:()=>{const b=app.querySelector('[data-a=reset]');if(b.dataset.sure){keep();S.scores={};save();home()}else{b.dataset.sure=1;b.textContent="Toucher encore pour effacer"}}});
+ document.getElementById("name").onkeydown=e=>{if(e.key==="Enter")add()};
+}
+function keep(){blank=document.getElementById("blank").checked;two=document.getElementById("two").checked}
+function add(){keep();const v=document.getElementById("name").value.trim();
+ if(!v)return home("Écrivez un prénom.");
+ if(S.names.includes(v))return home("Ce prénom est déjà pris.");
+ if(S.names.length>=12)return home("12 joueurs maximum.");
+ S.names.push(v);save();home();document.getElementById("name").focus()}
+
+function start(){
+ const n=S.names.length;if(n<3)return home("Il faut au moins 3 joueurs.");
+ let free=PAIRS.map((_,i)=>i).filter(i=>!S.used.includes(i));
+ if(!free.length){S.used=[];free=PAIRS.map((_,i)=>i)}
+ const k=free[rnd(free.length)];S.used.push(k);save();
+ const [civil,other]=shuffle([...PAIRS[k]]);
+ const roles=Array(two&&n>=6?2:1).fill("i");if(blank&&n>=4)roles.push("b");
+ while(roles.length<n)roles.push("c");shuffle(roles);
+ G={civil,p:S.names.map((name,i)=>({name,r:roles[i],w:roles[i]==="c"?civil:roles[i]==="i"?other:"",out:false}))};
+ deal(0);
+}
+function deal(i){
+ if(i>=G.p.length)return turn();
+ const p=G.p[i];
+ view(`<h2>Passez le téléphone à ${esc(p.name)}</h2><div class="card">Les autres ne regardent pas.</div><button class="go" data-a="see">Voir mon mot</button><button data-a="quit">Abandonner la manche</button>`,
+ {quit:()=>home(),see:()=>view(`<h2>${esc(p.name)}</h2><div class="card">${p.w?`${pic(p.w)}<div>Votre mot</div><div class="word">${p.w}</div>`:`${UNKNOWN}<div class="word">Mister White</div><div>Vous n’avez pas de mot. Bluffez.</div>`}</div><button class="go" data-a="ok">Cacher mon mot</button>`,{ok:()=>deal(i+1)})});
+}
+function turn(msg=""){
+ const alive=G.p.filter(p=>!p.out),first=shuffle(alive.filter(p=>p.r!=="b"))[0]||alive[0];
+ const k=alive.indexOf(first),order=[...alive.slice(k),...alive.slice(0,k)];
+ const clue=i=>{
+  if(i>=order.length)return vote();
+  const name=esc(order[i].name);
+  view(`<h2>Au tour de ${name}</h2><p>Un seul indice, 30 secondes maximum.</p><button class="go" data-a="go">Démarrer le chrono</button><button data-a="quit">Abandonner la manche</button>`,{quit:()=>home(),go:()=>{
+   view(`<h2>${name}, à vous</h2><div class="card"><div class="time" id="t" role="timer">30</div></div><button class="go" data-a="next">Indice donné</button>`,{next:()=>clue(i+1)});
+   const stop=Date.now()+30000,t=document.getElementById("t");
+   T=setInterval(()=>{const s=Math.max(0,Math.ceil((stop-Date.now())/1000));t.textContent=s||"Temps écoulé";t.classList.toggle("err",s<=5);if(!s){clearInterval(T);try{navigator.vibrate(300)}catch(e){}}},200);
+  }});
+ };
+ view(`${msg}<h2>${esc(first.name)} commence</h2><p>Chacun son tour, un seul indice sur son mot.</p><button class="go" data-a="go">Commencer le tour</button>`,{go:()=>clue(0)});
+}
+function vote(msg=""){
+ view(`<h2>Le vote</h2><p>Débattez, puis touchez la personne éliminée.</p>
+ ${G.p.map((p,i)=>p.out?"":`<button data-a="pick" data-i="${i}">${esc(p.name)}</button>`).join("")}<button data-a="quit">Abandonner la manche</button>`,
+ {quit:()=>home(),pick:i=>view(`<h2>Éliminer ${esc(G.p[i].name)} ?</h2><button class="go" data-a="yes">Éliminer</button><button data-a="no">Revenir au vote</button>`,{yes:()=>kill(i),no:()=>vote()})});
+}
+function kill(i){
+ const p=G.p[i];p.out=true;
+ const txt=`<div class="card"><div>${esc(p.name)} était</div><div class="word">${role[p.r]}</div></div>`;
+ if(p.r!=="b")return view(txt+'<button class="go" data-a="n">Continuer</button>',{n:()=>check(txt)});
+ view(txt+`<p>Dernière chance : devinez le mot des civils.</p><input id="g" aria-label="Mot deviné"><button class="go" data-a="g">Valider</button>`,{g:()=>{
+  const norm=s=>s.normalize("NFD").replace(/[^a-zA-Z]/g,"").toLowerCase();
+  const g=document.getElementById("g").value;
+  if(norm(g)===norm(G.civil))return end("b",p);
+  view(`<h2>Réponse : « ${esc(g)} »</h2><p>Le mot des civils était « ${G.civil} ». Le groupe accepte-t-il la réponse ?</p><button data-a="y">Oui, c’est bon</button><button class="go" data-a="n">Non, c’est faux</button>`,{y:()=>end("b",p),n:()=>check(txt)});
+ }});
+}
+function check(msg){
+ const a=G.p.filter(p=>!p.out),c=a.filter(p=>p.r==="c").length;
+ if(c===a.length)end("c");else if(c<=1||a.length<=2)end("x");else turn(msg);
+}
+function end(win,guesser){
+ const give=(p,n)=>S.scores[p.name]=(S.scores[p.name]||0)+n;
+ G.p.forEach(p=>{
+  if(win==="c"&&p.r==="c")give(p,2);
+  if(win==="x"&&!p.out&&p.r!=="c")give(p,p.r==="i"?10:6);
+ });
+ if(guesser)give(guesser,6);save();
+ view(`<h1>${win==="c"?"Les civils gagnent":win==="x"?"Les infiltrés gagnent":"Mister White gagne"}</h1><p>Le mot des civils : <b>${G.civil}</b></p>
+ <table>${G.p.map(p=>`<tr><td>${esc(p.name)}, ${role[p.r].toLowerCase()}</td><td>${p.w||"aucun mot"}</td></tr>`).join("")}</table>
+ <h2>Points</h2>${board()}<button class="go" data-a="again">Rejouer</button><button data-a="home">Changer les joueurs</button>`,{again:start,home:()=>home()});
+}
+splash();
+</script>
+</body>
+</html>
